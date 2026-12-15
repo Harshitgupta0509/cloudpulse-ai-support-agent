@@ -1,0 +1,10 @@
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+credentials*.json
+node_modules/
+*.mp4
+*.mov
+.DS_Store
