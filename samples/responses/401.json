@@ -1,0 +1,3 @@
+{
+  "error": "Unauthorized: this endpoint requires a valid X-Api-Key header."
+}

@@ -1,0 +1,5 @@
+{
+  "answer": "Per DOC-001, duplicate charges must be escalated to a human billing specialist, and per DOC-003 they are classified as P2.\n\nI want to make sure this is handled properly, so I've logged a ticket with our Billing Specialist team. You'll receive an update within 12 business hours.",
+  "escalated": true,
+  "degraded": false
+}
