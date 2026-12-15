@@ -41,9 +41,9 @@ flowchart LR
 
 ## Demo Video
 
-[![Watch the demo](docs/images/demo-thumbnail.png)](PASTE-YOUR-VIDEO-LINK-HERE)
+![Demo: asking the support bot a question on the website](docs/images/cloudpulse-demo.gif)
 
-The walkthrough covers the workflow canvas, the webhook call, a cited RAG answer, and an escalation creating a sheet row and a Slack alert.
+_A short recording of the website sending a question to the n8n webhook and receiving a cited answer from DOC-003._
 
 ## Security & Reliability Measures
 
