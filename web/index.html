@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CloudPulse Support</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@600;700;800&family=Source+Sans+3:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* Layout idea: one narrow column, a question form on top, answers stack below as a thread. */
+:root{
+  --bg:#f4f6f8; --surface:#ffffff; --ink:#14212b; --muted:#5b6b78; --line:#dbe2e8;
+  --accent:#0b6e75; --accent-ink:#ffffff; --ok:#1d7a46; --ok-bg:#e3f4ea; --warn:#8a5a00; --warn-bg:#fdf0d5; --err:#a32626; --err-bg:#fbe4e4;
+  --font-display:"Manrope",system-ui,sans-serif; --font-body:"Source Sans 3",system-ui,sans-serif;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#0f171d; --surface:#17222b; --ink:#e6edf2; --muted:#93a4b1; --line:#2a3944;
+  --accent:#3fb6be; --accent-ink:#06191b; --ok:#6fd49a; --ok-bg:#16301f; --warn:#f0c46a; --warn-bg:#33270c; --err:#f09090; --err-bg:#3a1b1b; color-scheme:dark;}}
+:root[data-theme="dark"]{
+  --bg:#0f171d; --surface:#17222b; --ink:#e6edf2; --muted:#93a4b1; --line:#2a3944;
+  --accent:#3fb6be; --accent-ink:#06191b; --ok:#6fd49a; --ok-bg:#16301f; --warn:#f0c46a; --warn-bg:#33270c; --err:#f09090; --err-bg:#3a1b1b; color-scheme:dark;}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 17px/1.55 var(--font-body)}
+.wrap{max-width:720px;margin:0 auto;padding:0 16px 64px}
+header{padding:32px 0 20px;display:flex;align-items:center;gap:12px}
+.logo{width:36px;height:36px;border-radius:9px;background:var(--accent);display:grid;place-items:center}
+.logo svg{width:20px;height:20px}
+.brand{font:800 20px/1 var(--font-display);letter-spacing:-.01em}
+.brand small{display:block;font:500 13px/1.3 var(--font-body);color:var(--muted);margin-top:4px;letter-spacing:0}
+h1{font:800 clamp(26px,5vw,34px)/1.15 var(--font-display);margin:8px 0 8px;text-wrap:balance;letter-spacing:-.02em}
+.lede{color:var(--muted);margin:0 0 24px;max-width:60ch}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:20px}
+label{display:block;font:600 14px/1.2 var(--font-body);margin-bottom:6px}
+textarea,input{width:100%;font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:11px 12px}
+textarea{min-height:104px;resize:vertical}
+textarea:focus,input:focus,button:focus-visible,.chip:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.field{margin-bottom:16px}
+.hint{font-size:13px;color:var(--muted);margin-top:6px}
+.row{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+button.send{background:var(--accent);color:var(--accent-ink);border:0;border-radius:10px;padding:12px 20px;font:700 16px var(--font-display);cursor:pointer}
+button.send:disabled{opacity:.6;cursor:progress}
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 16px}
+.chip{background:transparent;border:1px solid var(--line);color:var(--ink);border-radius:999px;padding:6px 12px;font:500 14px var(--font-body);cursor:pointer}
+.chip:hover{border-color:var(--accent)}
+#thread{display:flex;flex-direction:column;gap:16px;margin-top:28px}
+.item{background:var(--surface);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.q{padding:14px 18px;border-bottom:1px solid var(--line);font-weight:600}
+.q span{display:block;font:500 12px var(--font-body);color:var(--muted);text-transform:uppercase;letter-spacing:.06em;margin-bottom:2px}
+.a{padding:16px 18px;white-space:pre-wrap}
+.pill{display:inline-block;font:700 12px var(--font-display);padding:4px 10px;border-radius:999px;margin-bottom:10px}
+.pill.ok{background:var(--ok-bg);color:var(--ok)}
+.pill.warn{background:var(--warn-bg);color:var(--warn)}
+.pill.err{background:var(--err-bg);color:var(--err)}
+.meta{font-size:13px;color:var(--muted);margin-top:10px}
+.dots{display:inline-flex;gap:4px}
+.dots i{width:7px;height:7px;border-radius:50%;background:var(--muted);animation:b 1s infinite ease-in-out}
+.dots i:nth-child(2){animation-delay:.15s}.dots i:nth-child(3){animation-delay:.3s}
+@keyframes b{0%,80%,100%{opacity:.25}40%{opacity:1}}
+footer{margin-top:32px;font-size:13px;color:var(--muted)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="logo" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12h4l3-8 4 16 3-8h6"/></svg></div>
+    <div class="brand">CloudPulse<small>Support</small></div>
+  </header>
+
+  <h1>Ask a question, get an answer.</h1>
+  <p class="lede">Our assistant answers from the CloudPulse help documents. If it cannot solve your problem, it opens a ticket and a support agent contacts you.</p>
+
+  <form class="card" id="form" novalidate>
+    <div class="chips" aria-label="Example questions">
+      <button type="button" class="chip">How do I request a refund?</button>
+      <button type="button" class="chip">What are your support hours?</button>
+      <button type="button" class="chip">How fast do you respond to a P1 incident?</button>
+    </div>
+    <div class="field">
+      <label for="question">Your question</label>
+      <textarea id="question" name="question" maxlength="1000" placeholder="Describe your problem or question" required></textarea>
+    </div>
+    <div class="field">
+      <label for="email">Your email</label>
+      <input id="email" name="email" type="email" autocomplete="email" placeholder="you@company.com" required>
+      <div class="hint">Used only if we need to contact you about a ticket.</div>
+    </div>
+    <div class="row">
+      <button class="send" id="send" type="submit">Send question</button>
+      <span id="formError" class="hint" role="alert"></span>
+    </div>
+  </form>
+
+  <section id="thread" aria-live="polite"></section>
+  <footer>Answers are generated from our documents and can be wrong. For urgent issues, mention it in your question.</footer>
+</div>
+
+<script>
+/* ===== Settings: change these two lines ===== */
+var WEBHOOK_URL = "https://<YOUR-N8N-HOST>/webhook/cloudpulse-support"; // your n8n PRODUCTION webhook URL
+var SECRET_KEY  = ""; // do NOT commit a real key. A key in browser code is visible to anyone; use a server-side proxy for real use.
+/* ============================================ */
+
+var form = document.getElementById("form");
+var qEl = document.getElementById("question");
+var eEl = document.getElementById("email");
+var sendBtn = document.getElementById("send");
+var errEl = document.getElementById("formError");
+var thread = document.getElementById("thread");
+
+// One session id per browser tab, so the agent's memory can follow the conversation.
+var sessionId;
+try { sessionId = sessionStorage.getItem("cp_session"); } catch (e) {}
+if (!sessionId) {
+  sessionId = "web-" + Math.random().toString(36).slice(2) + Date.now().toString(36);
+  try { sessionStorage.setItem("cp_session", sessionId); } catch (e) {}
+}
+
+document.querySelectorAll(".chip").forEach(function (c) {
+  c.addEventListener("click", function () { qEl.value = c.textContent; qEl.focus(); });
+});
+
+function el(tag, cls, text) {
+  var n = document.createElement(tag);
+  if (cls) n.className = cls;
+  if (text != null) n.textContent = text;
+  return n;
+}
+
+// Reads the reply from n8n. Accepts JSON with common field names, or plain text.
+function readReply(raw) {
+  var data = null;
+  try { data = JSON.parse(raw); } catch (e) {}
+  if (Array.isArray(data)) data = data[0];
+  if (!data || typeof data !== "object") return { text: String(raw || "").trim(), ticket: null, escalated: false, sources: [] };
+  var text = data.answer || data.message || data.output || data.reply || data.text || "";
+  var ticket = data.ticketId || data.ticket_id || data.ticket || null;
+  var escalated = data.escalated === true || data.escalate === true || data.needsHuman === true || !!ticket;
+  var sources = Array.isArray(data.sources) ? data.sources : (data.source ? [data.source] : []);
+  return { text: String(text).trim(), ticket: ticket, escalated: escalated, sources: sources };
+}
+
+function render(item, reply) {
+  var a = item.querySelector(".a");
+  a.textContent = "";
+  var pill = el("div", "pill " + (reply.escalated ? "warn" : "ok"),
+    reply.escalated ? "Ticket created" : "Answered");
+  a.appendChild(pill);
+  a.appendChild(el("div", null, reply.text || "We received your question."));
+  if (reply.ticket) a.appendChild(el("div", "meta", "Ticket reference: " + reply.ticket));
+  if (reply.sources.length) a.appendChild(el("div", "meta", "Source: " + reply.sources.join(", ")));
+}
+
+function renderError(item, msg) {
+  var a = item.querySelector(".a");
+  a.textContent = "";
+  a.appendChild(el("div", "pill err", "Not sent"));
+  a.appendChild(el("div", null, msg));
+}
+
+form.addEventListener("submit", function (ev) {
+  ev.preventDefault();
+  errEl.textContent = "";
+  var question = qEl.value.trim();
+  var email = eEl.value.trim();
+  if (!question) { errEl.textContent = "Type your question first."; qEl.focus(); return; }
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { errEl.textContent = "Enter a valid email address."; eEl.focus(); return; }
+
+  var item = el("article", "item");
+  var q = el("div", "q"); q.appendChild(el("span", null, "You asked")); q.appendChild(document.createTextNode(question));
+  var a = el("div", "a");
+  var dots = el("span", "dots"); dots.appendChild(el("i")); dots.appendChild(el("i")); dots.appendChild(el("i"));
+  a.appendChild(dots);
+  item.appendChild(q); item.appendChild(a);
+  thread.insertBefore(item, thread.firstChild);
+
+  sendBtn.disabled = true; sendBtn.textContent = "Sending...";
+  var headers = { "Content-Type": "application/json" };
+  if (SECRET_KEY) headers["x-api-key"] = SECRET_KEY;
+
+  var ctrl = new AbortController();
+  var timer = setTimeout(function () { ctrl.abort(); }, 60000);
+
+  fetch(WEBHOOK_URL, {
+    method: "POST",
+    headers: headers,
+    body: JSON.stringify({ question: question, email: email, sessionId: sessionId, sentAt: new Date().toISOString() }),
+    signal: ctrl.signal
+  }).then(function (res) {
+    return res.text().then(function (raw) {
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      render(item, readReply(raw));
+      qEl.value = "";
+    });
+  }).catch(function (err) {
+    var msg = err.name === "AbortError"
+      ? "The assistant took too long to reply. Please try again."
+      : "We could not reach the support service. Check your connection and try again. (" + err.message + ")";
+    renderError(item, msg);
+  }).finally(function () {
+    clearTimeout(timer);
+    sendBtn.disabled = false; sendBtn.textContent = "Send question";
+  });
+});
+</script>
+</body>
+</html>
