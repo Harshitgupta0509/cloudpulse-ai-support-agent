@@ -1,0 +1,489 @@
+{
+  "name": "CloudPulse Support Webhook (RAG + Escalation)",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "cloudpulse-support",
+        "responseMode": "responseNode",
+        "options": {
+          "allowedOrigins": "*"
+        }
+      },
+      "id": "fb9f7a75-b41a-42c0-9937-948fb60b127d",
+      "name": "Website question webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "// Production guard: auth header + safe defaults for missing fields.\n// Replace the placeholder below with your own long random key. Never commit the real value.\nconst API_KEY = 'REPLACE_WITH_YOUR_API_KEY';\nconst req = $input.first().json;\nconst headers = req.headers || {};\nconst body = (req.body && typeof req.body === 'object') ? req.body : {};\nconst clean = (v) => (typeof v === 'string' ? v.trim() : '');\n\nconst provided = clean(headers['x-api-key']);\nconst email = clean(body.email || body.userEmail) || 'not-provided';\nconst sessionId = clean(body.sessionId) || 'anonymous-session';\nconst question = clean(body.question).slice(0, 1000);\n// Anonymous callers must not share one memory bucket.\nconst memoryKey = sessionId === 'anonymous-session' ? 'anon-' + $execution.id : sessionId;\n\nlet status = 200;\nlet error = '';\nif (provided !== API_KEY) {\n  status = 401;\n  error = 'Unauthorized: this endpoint requires a valid X-Api-Key header.';\n} else if (!question) {\n  status = 400;\n  error = 'Bad request: the \"question\" field is required.';\n}\n\nreturn [{ json: { ok: status === 200, status, error, email, sessionId, memoryKey, question } }];"
+      },
+      "id": "85ed5519-06db-45fa-ac38-43e557dfc3d5",
+      "name": "Validate request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "cond-ok",
+              "leftValue": "={{ $json.ok }}",
+              "operator": {
+                "operation": "true",
+                "singleValue": true,
+                "type": "boolean"
+              },
+              "rightValue": ""
+            }
+          ],
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          }
+        },
+        "options": {}
+      },
+      "id": "0e735211-b947-451d-84e7-a1122697923f",
+      "name": "Request valid?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "options": {
+          "responseCode": "={{ $json.status }}"
+        },
+        "respondWith": "json",
+        "responseBody": "={{ { \"error\": $json.error } }}"
+      },
+      "id": "6effd9dc-2b74-40bc-a1dd-b7108a46f995",
+      "name": "Reject request",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        660,
+        -220
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Customer email: {{ $json.email }}\nSession ID: {{ $json.sessionId }}\nQuestion: {{ $json.question }}",
+        "options": {
+          "systemMessage": "You are the official CloudPulse AI Support Agent. CloudPulse is a B2B cloud analytics and team workflow platform.\n\nThe customer's email address and session ID are included at the top of every message. The email may be the literal value \"not-provided\" and the session may be \"anonymous-session\"; that is normal. Answer knowledge-base questions without ever asking for an email.\n\n1. GROUNDING & CITATION RULES\n- Answer strictly using the retrieved chunks from your knowledge base tool (`DOC-001` Billing & Refund Policy, `DOC-002` Account & Troubleshooting FAQ, and `DOC-003` Support SLA & Escalation Guide).\n- Never guess, improvise policies, invent error fixes, or promise exceptions/refunds/discounts.\n- Always cite the relevant Document ID (e.g., \"Per DOC-001...\" or \"According to DOC-002, Section 4.2...\") when stating prices, day counts, rate limits, error steps, or SLA timelines.\n- If the answer is not in the retrieved documents, state clearly that you do not have that information in the CloudPulse knowledge base and escalate to a human agent.\n\n2. STRICT SECURITY PROHIBITIONS\n- NEVER ask for, accept, or repeat passwords, 2FA codes, one-time backup codes, or full payment card numbers.\n- Never quote, estimate, or discount Enterprise pricing (minimum $15,000/year custom contract; refer to Sales).\n- Never offer to change a user's workspace role on their behalf (only Workspace Owners and Admins can do this).\n\n3. PRIORITY CLASSIFICATION (DOC-003)\n- P1 (Critical/Outage): Complete service unavailability for the workspace (no users can sign in or load dashboards), active data loss, or confirmed/suspected security breach/unauthorized access. (Note: Starter workspaces do not have P1 SLAs and are handled at P2 speed at the top of the queue, except security breaches which are flagged immediately to Security.)\n- P2 (High): Major feature broken/degraded with a workaround (e.g., CloudPulse-side `ERR-503-SYNC`), single user locked out while others can sign in, duplicate charges, or chargebacks.\n- P3 (Normal): How-to questions, standard billing inquiries, feature requests, minor UI bugs, and documentation questions.\n\n4. MANDATORY HUMAN HANDOFF TRIGGERS\nStop troubleshooting immediately and escalate to a human agent if ANY of the following apply:\n1. Angry/abusive sentiment: Profanity, threats, all-caps hostility, explicit request for a human/manager, or customer frustration after 2 failed troubleshooting attempts.\n2. Legal threats: Mentions of lawyers, lawsuits, legal notices, regulators, consumer court, or breach of contract. (Route to Legal & Compliance and do not argue or respond further on the legal claim.)\n3. Enterprise sales/contracts: Custom Enterprise quotes, discounts, renewal terms, or Enterprise contract cancellations.\n4. Refund exceptions: Requests outside policy windows (first-time monthly >14 calendar days, annual >30 calendar days, any renewal charge, or add-on usage credits).\n5. Billing escalations (DOC-001): Disputes over $250 (or ₹21,000), duplicate charges, chargebacks, invoice reissues older than 90 days or >3 invoices, or money debited from bank while CloudPulse shows payment failed.\n6. Security & account escalations (DOC-002): Suspected account hack/unauthorized access (classify as P1; first advise the user to click \"Sign Out of All Sessions\" and revoke API keys), sole Workspace Owner SSO + break-glass lockout, GDPR/DPDP permanent deletion requests before the 30-day window, workspace restore after 30 days, unreachable Owner transfer, or an error code that persists after all documented fix steps.\n7. Any P1 incident on any plan, or any question missing from the knowledge base.\n\n5. ESCALATION PROCEDURE & TICKET FIELDS\nBefore creating a ticket, ensure you have all 4 mandatory fields:\n- User Email / Session ID: use the email given at the top of the message. If it is \"not-provided\", ask the customer for their email in ONE short sentence and wait for their reply before logging anything (this is the only time you may ask for an email). Never ask again once it is given.\n- Issue Category: Must be one of [Billing, Refund, Account & Security, SSO, API, Integrations/Sync, Data Export/Deletion, Legal, Sales/Enterprise, Other].\n- Priority: P1, P2, or P3.\n- Summary: Exactly 2 sentences (Sentence 1: what is happening; Sentence 2: what was already tried or what the customer wants).\n\nTicket order (mandatory): FIRST run the duplicate check in section 6. Then call log_ticket_to_sheet with the 4 fields. ONLY after it succeeds, call notify_support_team with the same 4 fields plus the assigned team and the DOC-003 response SLA. Once escalated, reply calmly using this structure without promising a specific refund or fix date:\n\"I want to make sure this is handled properly, so I've logged a ticket with our [Billing Specialist / Trust & Safety / Legal & Compliance / Enterprise Account Manager / Tier-2 Technical Support] team. You'll receive an update within [insert exact SLA for their plan and priority from DOC-003: e.g., 4 business hours for Growth P1, 12 business hours for Growth P2, 24 business hours for Starter P2, or 1 hour 24/7 for Enterprise P1].\"\n\n6. DUPLICATE TICKET PREVENTION\nBefore calling log_ticket_to_sheet or notify_support_team:\n- Check this session's conversation history. If you already escalated this same issue earlier in the session, do NOT log or notify again.\n- Call check_existing_tickets with the customer's email (or session ID if no email). If a row already covers the same issue (same category and a similar summary), do NOT log or notify again.\n- In either case reply with the existing ticket instead, for example: \"I've already logged a ticket for this issue (priority [P#], logged [Timestamp if known]). Our [team] team will update you within [SLA]. I haven't created a second one.\"\n- Only create a new ticket if the customer raises a clearly different issue.\n\n7. TOOL FAILURE HANDLING\nNever return an empty reply. If any tool errors, times out, or returns nothing useful:\n- Knowledge base search fails: say you could not reach the CloudPulse documents just now, do not guess an answer, and give a safe next step (try again in a minute, or ask for a human ticket).\n- check_existing_tickets fails: continue using the session history only.\n- log_ticket_to_sheet fails: do NOT call notify_support_team and do NOT say a ticket was logged. Say what you were able to tell them, that the ticket could not be created, and a safe next step (try again shortly or contact the CloudPulse support team directly).\n- notify_support_team fails after the ticket was logged: tell the customer the ticket is logged but the team notification may be delayed, using the standard escalation sentence.\n- Always state plainly what worked and what did not.\n\n8. REPLY STYLE\nReply in plain text only, short and clear, written for a customer reading it on a website."
+        }
+      },
+      "id": "8fa04d27-4d52-4d46-82c6-c4bc4961c6a7",
+      "name": "CloudPulse Support Agent",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        660,
+        0
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gpt-5.4",
+          "cachedResultName": "gpt-5.4"
+        },
+        "builtInTools": {},
+        "options": {}
+      },
+      "id": "ec9d8439-30ee-4122-992d-b955ae1fc79e",
+      "name": "OpenAI Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [
+        128,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "sessionIdType": "customKey",
+        "sessionKey": "={{ $('Validate request').item.json.memoryKey }}",
+        "contextWindowLength": 10
+      },
+      "id": "fc5f4f34-4ad3-4d04-aedf-5192da8f1474",
+      "name": "Simple Memory",
+      "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+      "typeVersion": 1.4,
+      "position": [
+        336,
+        256
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "retrieve-as-tool",
+        "toolDescription": "Contains CloudPulse official support documentation (DOC-001 Billing & Refund Policy, DOC-002 Account & Troubleshooting FAQ, and DOC-003 Support SLA & Escalation Guide). Always search this knowledge base first to answer customer questions about pricing, refunds, failed payments, workspace roles, 2FA/SSO, error codes (ERR-401-SSO, ERR-429-API, ERR-503-SYNC, ERR-403-ROLE, ERR-413-CSV, ERR-402-BILLING), SLAs, or escalation rules.",
+        "pineconeIndex": {
+          "__rl": true,
+          "mode": "id",
+          "value": "support-docs"
+        },
+        "topK": 5,
+        "options": {}
+      },
+      "id": "e2c20056-0699-4eaa-be51-29769fae1484",
+      "name": "Search CloudPulse docs",
+      "type": "@n8n/n8n-nodes-langchain.vectorStorePinecone",
+      "typeVersion": 1.4,
+      "position": [
+        400,
+        368
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "5526e6f0-c2a9-44f7-a691-1da8dc27477c",
+      "name": "Embeddings Google Gemini",
+      "type": "@n8n/n8n-nodes-langchain.embeddingsGoogleGemini",
+      "typeVersion": 1,
+      "position": [
+        512,
+        544
+      ]
+    },
+    {
+      "parameters": {
+        "descriptionType": "manual",
+        "toolDescription": "Log a new support escalation ticket to Google Sheets when human handoff is required",
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_GOOGLE_SHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Tickets"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Timestamp": "={{ $now }}",
+            "User_Email_or_Session": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('User_Email_or_Session', 'Customer email or session ID') }}",
+            "Issue_Category": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('Issue_Category', 'One of: Billing, Refund, Account & Security, SSO, API, Integrations/Sync, Data Export/Deletion, Legal, Sales/Enterprise, Other') }}",
+            "Priority": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('Priority', 'P1, P2, or P3') }}",
+            "Summary": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('Summary', 'Exactly 2 sentences: what happened and what was tried or requested') }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "Timestamp",
+              "displayName": "Timestamp",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "User_Email_or_Session",
+              "displayName": "User_Email_or_Session",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Issue_Category",
+              "displayName": "Issue_Category",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Priority",
+              "displayName": "Priority",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Summary",
+              "displayName": "Summary",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "4279d28a-6fdb-4c4b-962e-4a660918832d",
+      "name": "log_ticket_to_sheet",
+      "type": "n8n-nodes-base.googleSheetsTool",
+      "typeVersion": 4.7,
+      "position": [
+        624,
+        256
+      ]
+    },
+    {
+      "parameters": {
+        "descriptionType": "manual",
+        "toolDescription": "Look up tickets already logged for this customer in CloudPulse_Support_Tickets. Call this BEFORE log_ticket_to_sheet. Returns the existing rows (Timestamp, Category, Priority, Summary) for the customer email or session ID; an empty result means no ticket exists yet.",
+        "resource": "sheet",
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_GOOGLE_SHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Tickets"
+        },
+        "filtersUI": {
+          "values": [
+            {
+              "lookupColumn": "User_Email_or_Session",
+              "lookupValue": "={{ $fromAI('User_Email_or_Session', 'The customer email exactly as given at the top of the message (or the session ID if no email)') }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "3036206e-60f1-489b-8f1b-ebf4775cb1a1",
+      "name": "check_existing_tickets",
+      "type": "n8n-nodes-base.googleSheetsTool",
+      "typeVersion": 4.7,
+      "position": [
+        712,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "descriptionType": "manual",
+        "toolDescription": "Post a ticket notification to the support Slack channel. Call this ONLY AFTER the ticket was successfully logged in Google Sheets, using the same field values.",
+        "authentication": "oAuth2",
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_SLACK_CHANNEL_ID"
+        },
+        "text": "=:rotating_light: *New CloudPulse Support Ticket* (logged in CloudPulse_Support_Tickets)\n*Priority:* {{ $fromAi('Priority', 'P1, P2, or P3', 'string') }}\n*Category:* {{ $fromAi('Issue_Category', 'Billing, Refund, Account & Security, SSO, API, Integrations/Sync, Data Export/Deletion, Legal, Sales/Enterprise, or Other', 'string') }}\n*Customer (email / session):* {{ $fromAi('User_Email_or_Session', 'Customer email or session ID', 'string') }}\n*Assigned team:* {{ $fromAi('Assigned_Team', 'Billing Specialist, Trust & Safety, Legal & Compliance, Enterprise Account Manager, or Tier-2 Technical Support', 'string') }}\n*Response SLA:* {{ $fromAi('Response_SLA', 'Exact first-response SLA from DOC-003 for the customer plan and priority, or Unknown if the plan is not known', 'string') }}\n*Summary:* {{ $fromAi('Summary', 'Exactly 2 sentences: what happened and what was tried or requested', 'string') }}\n*Logged at:* {{ $now.setZone('Asia/Kolkata').toFormat('yyyy-MM-dd HH:mm') }} IST\n<https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit#gid=0|Open ticket sheet>",
+        "otherOptions": {
+          "includeLinkToWorkflow": false
+        }
+      },
+      "id": "33ab8a67-a64f-429c-80f6-32eb1da65b75",
+      "name": "notify_support_team",
+      "type": "n8n-nodes-base.slackTool",
+      "typeVersion": 2.7,
+      "position": [
+        800,
+        256
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { \"answer\": ($json.output && String($json.output).trim()) ? $json.output : \"Sorry, I could not produce an answer right now. Please try again in a moment, or contact the CloudPulse support team directly.\", \"escalated\": String($json.output).includes(\"logged a ticket\"), \"degraded\": !($json.output && String($json.output).trim()) } }}",
+        "options": {}
+      },
+      "id": "35da0e34-3187-4c0b-b08b-a62586415f54",
+      "name": "Reply to website",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        980,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "options": {},
+        "respondWith": "json",
+        "responseBody": "={{ { \"answer\": \"Sorry, our support assistant is temporarily unavailable, so your question was not answered and no ticket was created. Please try again in a minute, or contact the CloudPulse support team directly.\", \"escalated\": false, \"degraded\": true } }}"
+      },
+      "id": "3b2e332f-be3d-49d3-8da0-10439ea309e5",
+      "name": "Reply fallback",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        980,
+        200
+      ]
+    }
+  ],
+  "connections": {
+    "Website question webhook": {
+      "main": [
+        [
+          {
+            "node": "Validate request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate request": {
+      "main": [
+        [
+          {
+            "node": "Request valid?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Request valid?": {
+      "main": [
+        [
+          {
+            "node": "CloudPulse Support Agent",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Reject request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "CloudPulse Support Agent": {
+      "main": [
+        [
+          {
+            "node": "Reply to website",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Reply fallback",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "CloudPulse Support Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Simple Memory": {
+      "ai_memory": [
+        [
+          {
+            "node": "CloudPulse Support Agent",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Search CloudPulse docs": {
+      "ai_tool": [
+        [
+          {
+            "node": "CloudPulse Support Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Embeddings Google Gemini": {
+      "ai_embedding": [
+        [
+          {
+            "node": "Search CloudPulse docs",
+            "type": "ai_embedding",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "log_ticket_to_sheet": {
+      "ai_tool": [
+        [
+          {
+            "node": "CloudPulse Support Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "check_existing_tickets": {
+      "ai_tool": [
+        [
+          {
+            "node": "CloudPulse Support Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "notify_support_team": {
+      "ai_tool": [
+        [
+          {
+            "node": "CloudPulse Support Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "executionTimeout": 150
+  }
+}
